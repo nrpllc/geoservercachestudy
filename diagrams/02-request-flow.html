@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Request Flow — GeoServer Caching Study</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{background:#0f1117;margin:0;display:flex;align-items:center;justify-content:center;min-height:100vh}
+svg{max-width:1200px;width:100%}
+</style>
+</head>
+<body>
+<svg viewBox="0 0 1200 650" xmlns="http://www.w3.org/2000/svg">
+<defs>
+  <filter id="glow-g" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="5" result="b"/><feFlood flood-color="#10b981" flood-opacity=".4"/><feComposite in2="b" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  <filter id="glow-r" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="5" result="b"/><feFlood flood-color="#ef4444" flood-opacity=".4"/><feComposite in2="b" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  <filter id="glow-b" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="5" result="b"/><feFlood flood-color="#3b82f6" flood-opacity=".4"/><feComposite in2="b" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  <marker id="arr-g" viewBox="0 0 10 7" refX="10" refY="3.5" markerWidth="7" markerHeight="5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#10b981"/></marker>
+  <marker id="arr-b" viewBox="0 0 10 7" refX="10" refY="3.5" markerWidth="7" markerHeight="5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#3b82f6"/></marker>
+  <marker id="arr-m" viewBox="0 0 10 7" refX="10" refY="3.5" markerWidth="7" markerHeight="5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#6b7280"/></marker>
+  <pattern id="grid" width="30" height="30" patternUnits="userSpaceOnUse"><path d="M 30 0 L 0 0 0 30" fill="none" stroke="#1a1d27" stroke-width=".5"/></pattern>
+</defs>
+
+<rect width="1200" height="650" fill="#0f1117"/>
+<rect width="1200" height="650" fill="url(#grid)" opacity=".4"/>
+
+<!-- Title -->
+<text x="600" y="36" text-anchor="middle" fill="#e0e0e6" font-family="JetBrains Mono, monospace" font-size="18" font-weight="700">Cache Request Flow</text>
+<text x="600" y="56" text-anchor="middle" fill="#6b7280" font-family="IBM Plex Sans, sans-serif" font-size="12">Three paths: HIT (green), MISS (blue), BYPASS (gray)</text>
+
+<!-- Column headers -->
+<text x="200" y="90" text-anchor="middle" fill="#10b981" font-family="JetBrains Mono, monospace" font-size="16" font-weight="700">CACHE HIT</text>
+<text x="200" y="108" text-anchor="middle" fill="#10b981" font-family="JetBrains Mono, monospace" font-size="11">X-Cache: HIT</text>
+
+<text x="600" y="90" text-anchor="middle" fill="#3b82f6" font-family="JetBrains Mono, monospace" font-size="16" font-weight="700">CACHE MISS</text>
+<text x="600" y="108" text-anchor="middle" fill="#3b82f6" font-family="JetBrains Mono, monospace" font-size="11">X-Cache: MISS</text>
+
+<text x="1000" y="90" text-anchor="middle" fill="#6b7280" font-family="JetBrains Mono, monospace" font-size="16" font-weight="700">BYPASS</text>
+<text x="1000" y="108" text-anchor="middle" fill="#6b7280" font-family="JetBrains Mono, monospace" font-size="11">X-Cache: BYPASS</text>
+
+<!-- Divider lines -->
+<line x1="400" y1="75" x2="400" y2="630" stroke="#2a2d3a" stroke-width="1" stroke-dasharray="4,4"/>
+<line x1="800" y1="75" x2="800" y2="630" stroke="#2a2d3a" stroke-width="1" stroke-dasharray="4,4"/>
+
+<!-- Row labels (left side) -->
+<text x="15" y="160" fill="#6b7280" font-family="JetBrains Mono, monospace" font-size="9" transform="rotate(-90 15 160)">Browser</text>
+<text x="15" y="260" fill="#6b7280" font-family="JetBrains Mono, monospace" font-size="9" transform="rotate(-90 15 260)">nginx</text>
+<text x="15" y="350" fill="#6b7280" font-family="JetBrains Mono, monospace" font-size="9" transform="rotate(-90 15 350)">Cache</text>
+<text x="15" y="430" fill="#6b7280" font-family="JetBrains Mono, monospace" font-size="9" transform="rotate(-90 15 430)">Redis</text>
+<text x="15" y="510" fill="#6b7280" font-family="JetBrains Mono, monospace" font-size="9" transform="rotate(-90 15 510)">GeoSvr</text>
+
+<!-- Horizontal row lines -->
+<line x1="30" y1="200" x2="1180" y2="200" stroke="#2a2d3a" stroke-width=".5" opacity=".5"/>
+<line x1="30" y1="290" x2="1180" y2="290" stroke="#2a2d3a" stroke-width=".5" opacity=".5"/>
+<line x1="30" y1="380" x2="1180" y2="380" stroke="#2a2d3a" stroke-width=".5" opacity=".5"/>
+<line x1="30" y1="470" x2="1180" y2="470" stroke="#2a2d3a" stroke-width=".5" opacity=".5"/>
+
+<!-- ========== HIT LANE (Green) ========== -->
+
+<!-- Request down -->
+<path d="M 200,130 L 200,200 L 200,290 L 200,370" fill="none" stroke="#10b981" stroke-width="2" marker-end="url(#arr-g)"/>
+<!-- Redis found -->
+<rect x="155" y="385" width="90" height="28" rx="6" fill="#10b981" opacity=".15" stroke="#10b981" stroke-width="1"/>
+<text x="200" y="404" text-anchor="middle" fill="#10b981" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700">FOUND!</text>
+<!-- Response back -->
+<path d="M 210,385 L 210,130" fill="none" stroke="#10b981" stroke-width="2" stroke-dasharray="6,3"/>
+
+<!-- Timing badge -->
+<rect x="140" y="590" width="120" height="34" rx="8" fill="#10b981" opacity=".15" stroke="#10b981" stroke-width="1.5" filter="url(#glow-g)"/>
+<text x="200" y="612" text-anchor="middle" fill="#10b981" font-family="JetBrains Mono, monospace" font-size="14" font-weight="700">&lt; 5ms</text>
+
+<!-- Animated packet -->
+<circle r="6" fill="#10b981" opacity=".9">
+  <animateMotion dur="3s" repeatCount="indefinite" path="M 200,130 L 200,370 L 210,370 L 210,130"/>
+</circle>
+
+<!-- Step labels -->
+<text x="220" y="170" fill="#10b981" font-family="IBM Plex Sans, sans-serif" font-size="9">1. Request tile</text>
+<text x="220" y="250" fill="#10b981" font-family="IBM Plex Sans, sans-serif" font-size="9">2. Route to cache</text>
+<text x="220" y="340" fill="#10b981" font-family="IBM Plex Sans, sans-serif" font-size="9">3. Redis lookup</text>
+<text x="145" y="440" fill="#10b981" font-family="IBM Plex Sans, sans-serif" font-size="9">4. Return cached tile</text>
+
+<!-- ========== MISS LANE (Blue) ========== -->
+
+<!-- Request down all the way -->
+<path d="M 600,130 L 600,200 L 600,290 L 600,380 L 600,470 L 600,540" fill="none" stroke="#3b82f6" stroke-width="2" marker-end="url(#arr-b)"/>
+<!-- Redis miss marker -->
+<rect x="557" y="385" width="86" height="28" rx="6" fill="#ef4444" opacity=".1" stroke="#ef4444" stroke-width="1"/>
+<text x="600" y="404" text-anchor="middle" fill="#ef4444" font-family="JetBrains Mono, monospace" font-size="11">MISS</text>
+<!-- Response back -->
+<path d="M 610,540 L 610,380" fill="none" stroke="#10b981" stroke-width="1.5" stroke-dasharray="4,3"/>
+<!-- Store in Redis (branch) -->
+<path d="M 610,400 L 640,400" fill="none" stroke="#ef4444" stroke-width="1.5"/>
+<text x="660" y="396" fill="#ef4444" font-family="JetBrains Mono, monospace" font-size="8">SET key</text>
+<!-- Response continues up -->
+<path d="M 610,380 L 610,130" fill="none" stroke="#3b82f6" stroke-width="2" stroke-dasharray="6,3"/>
+
+<!-- Timing badge -->
+<rect x="530" y="590" width="140" height="34" rx="8" fill="#3b82f6" opacity=".15" stroke="#3b82f6" stroke-width="1.5" filter="url(#glow-b)"/>
+<text x="600" y="612" text-anchor="middle" fill="#3b82f6" font-family="JetBrains Mono, monospace" font-size="14" font-weight="700">200-800ms</text>
+
+<!-- Animated packet -->
+<circle r="6" fill="#3b82f6" opacity=".9">
+  <animateMotion dur="5s" repeatCount="indefinite" path="M 600,130 L 600,540 L 610,540 L 610,130"/>
+</circle>
+
+<!-- Step labels -->
+<text x="620" y="170" fill="#3b82f6" font-family="IBM Plex Sans, sans-serif" font-size="9">1. Request tile</text>
+<text x="620" y="250" fill="#3b82f6" font-family="IBM Plex Sans, sans-serif" font-size="9">2. Route to cache</text>
+<text x="620" y="340" fill="#3b82f6" font-family="IBM Plex Sans, sans-serif" font-size="9">3. Redis lookup (miss)</text>
+<text x="620" y="440" fill="#3b82f6" font-family="IBM Plex Sans, sans-serif" font-size="9">4. Fetch from GeoServer</text>
+<text x="620" y="520" fill="#3b82f6" font-family="IBM Plex Sans, sans-serif" font-size="9">5. PostGIS query + render</text>
+<text x="550" y="560" fill="#ef4444" font-family="IBM Plex Sans, sans-serif" font-size="9">6. Store in Redis + return</text>
+
+<!-- ========== BYPASS LANE (Gray) ========== -->
+
+<!-- Request down, skipping Redis -->
+<path d="M 1000,130 L 1000,200 L 1000,290 L 1000,470 L 1000,540" fill="none" stroke="#6b7280" stroke-width="2" marker-end="url(#arr-m)"/>
+<!-- Redis dimmed -->
+<rect x="955" y="350" width="90" height="28" rx="6" fill="none" stroke="#6b7280" stroke-width="1" stroke-dasharray="4,3" opacity=".3"/>
+<text x="1000" y="369" text-anchor="middle" fill="#6b7280" font-family="JetBrains Mono, monospace" font-size="10" opacity=".3">SKIP</text>
+<!-- Response back -->
+<path d="M 1010,540 L 1010,130" fill="none" stroke="#6b7280" stroke-width="2" stroke-dasharray="6,3"/>
+
+<!-- Timing badge -->
+<rect x="930" y="590" width="140" height="34" rx="8" fill="#6b7280" opacity=".1" stroke="#6b7280" stroke-width="1.5"/>
+<text x="1000" y="612" text-anchor="middle" fill="#6b7280" font-family="JetBrains Mono, monospace" font-size="14" font-weight="700">200-800ms</text>
+
+<!-- Animated packet -->
+<circle r="6" fill="#6b7280" opacity=".7">
+  <animateMotion dur="4.5s" repeatCount="indefinite" path="M 1000,130 L 1000,540 L 1010,540 L 1010,130"/>
+</circle>
+
+<!-- Step labels -->
+<text x="1020" y="170" fill="#6b7280" font-family="IBM Plex Sans, sans-serif" font-size="9">1. Request tile</text>
+<text x="1020" y="250" fill="#6b7280" font-family="IBM Plex Sans, sans-serif" font-size="9">2. Cache disabled</text>
+<text x="1020" y="440" fill="#6b7280" font-family="IBM Plex Sans, sans-serif" font-size="9">3. Direct to GeoServer</text>
+<text x="1020" y="520" fill="#6b7280" font-family="IBM Plex Sans, sans-serif" font-size="9">4. PostGIS query + render</text>
+
+<!-- Next-request note on HIT lane -->
+<rect x="80" y="550" width="240" height="28" rx="6" fill="#10b981" opacity=".08"/>
+<text x="200" y="569" text-anchor="middle" fill="#10b981" font-family="IBM Plex Sans, sans-serif" font-size="10">All subsequent requests = HIT path</text>
+</svg>
+</body>
+</html>

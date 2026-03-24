@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tile Pyramid — GeoServer Caching Study</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{background:#0f1117;margin:0;display:flex;align-items:center;justify-content:center;min-height:100vh}
+svg{max-width:1200px;width:100%}
+@keyframes tile-highlight{0%,100%{fill:#1a1d27}30%,70%{fill:#6366f1;fill-opacity:.4}}
+@keyframes fade-in{from{opacity:0}to{opacity:1}}
+.tile-anim{animation:tile-highlight 4s ease-in-out infinite}
+.tile-anim-d1{animation-delay:.5s}
+.tile-anim-d2{animation-delay:1s}
+.tile-anim-d3{animation-delay:1.5s}
+</style>
+</head>
+<body>
+<svg viewBox="0 0 1200 620" xmlns="http://www.w3.org/2000/svg">
+<defs>
+  <filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="4" result="b"/><feFlood flood-color="#6366f1" flood-opacity=".3"/><feComposite in2="b" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  <pattern id="grid" width="30" height="30" patternUnits="userSpaceOnUse"><path d="M 30 0 L 0 0 0 30" fill="none" stroke="#1a1d27" stroke-width=".5"/></pattern>
+</defs>
+
+<rect width="1200" height="620" fill="#0f1117"/>
+<rect width="1200" height="620" fill="url(#grid)" opacity=".4"/>
+
+<!-- Title -->
+<text x="600" y="36" text-anchor="middle" fill="#e0e0e6" font-family="JetBrains Mono, monospace" font-size="18" font-weight="700">WMTS Tile Pyramid</text>
+<text x="600" y="56" text-anchor="middle" fill="#6b7280" font-family="IBM Plex Sans, sans-serif" font-size="12">Fixed grid at each zoom level = perfect cache keys</text>
+
+<!-- ========== ZOOM LEVEL 0 ========== -->
+<g transform="translate(80,90)">
+  <text x="60" y="0" text-anchor="middle" fill="#e0e0e6" font-family="JetBrains Mono, monospace" font-size="13" font-weight="700">z = 0</text>
+  <text x="60" y="16" text-anchor="middle" fill="#6b7280" font-family="IBM Plex Sans, sans-serif" font-size="10">1 tile (whole world)</text>
+  <rect x="10" y="24" width="100" height="100" rx="4" fill="#1a1d27" stroke="#2a2d3a" stroke-width="1.5"/>
+  <text x="60" y="80" text-anchor="middle" fill="#6b7280" font-family="JetBrains Mono, monospace" font-size="9">0/0/0</text>
+</g>
+
+<!-- ========== ZOOM LEVEL 1 ========== -->
+<g transform="translate(240,90)">
+  <text x="75" y="0" text-anchor="middle" fill="#e0e0e6" font-family="JetBrains Mono, monospace" font-size="13" font-weight="700">z = 1</text>
+  <text x="75" y="16" text-anchor="middle" fill="#6b7280" font-family="IBM Plex Sans, sans-serif" font-size="10">4 tiles (2x2)</text>
+  <rect x="0" y="24" width="72" height="48" rx="3" fill="#1a1d27" stroke="#2a2d3a" stroke-width="1"/>
+  <rect x="76" y="24" width="72" height="48" rx="3" fill="#1a1d27" stroke="#2a2d3a" stroke-width="1"/>
+  <rect x="0" y="76" width="72" height="48" rx="3" fill="#1a1d27" stroke="#2a2d3a" stroke-width="1"/>
+  <rect x="76" y="76" width="72" height="48" rx="3" fill="#1a1d27" stroke="#2a2d3a" stroke-width="1"/>
+  <text x="36" y="52" text-anchor="middle" fill="#6b7280" font-family="JetBrains Mono, monospace" font-size="8">1/0/0</text>
+  <text x="112" y="52" text-anchor="middle" fill="#6b7280" font-family="JetBrains Mono, monospace" font-size="8">1/1/0</text>
+  <text x="36" y="104" text-anchor="middle" fill="#6b7280" font-family="JetBrains Mono, monospace" font-size="8">1/0/1</text>
+  <text x="112" y="104" text-anchor="middle" fill="#6b7280" font-family="JetBrains Mono, monospace" font-size="8">1/1/1</text>
+</g>
+
+<!-- ========== ZOOM LEVEL 2 ========== -->
+<g transform="translate(430,90)">
+  <text x="105" y="0" text-anchor="middle" fill="#e0e0e6" font-family="JetBrains Mono, monospace" font-size="13" font-weight="700">z = 2</text>
+  <text x="105" y="16" text-anchor="middle" fill="#6b7280" font-family="IBM Plex Sans, sans-serif" font-size="10">16 tiles (4x4)</text>
+  <!-- 4x4 grid -->
+  <g>
+    <!-- Row 0 -->
+    <rect x="0" y="24" width="50" height="24" rx="2" fill="#1a1d27" stroke="#2a2d3a" stroke-width=".8"/>
+    <rect x="54" y="24" width="50" height="24" rx="2" fill="#1a1d27" stroke="#2a2d3a" stroke-width=".8"/>
+    <rect x="108" y="24" width="50" height="24" rx="2" fill="#1a1d27" stroke="#2a2d3a" stroke-width=".8"/>
+    <rect x="162" y="24" width="50" height="24" rx="2" fill="#1a1d27" stroke="#2a2d3a" stroke-width=".8"/>
+    <!-- Row 1 - highlight one tile -->
+    <rect x="0" y="52" width="50" height="24" rx="2" fill="#1a1d27" stroke="#2a2d3a" stroke-width=".8"/>
+    <rect x="54" y="52" width="50" height="24" rx="2" class="tile-anim" stroke="#6366f1" stroke-width="1.5" filter="url(#glow)"/>
+    <rect x="108" y="52" width="50" height="24" rx="2" class="tile-anim tile-anim-d1" stroke="#2a2d3a" stroke-width=".8"/>
+    <rect x="162" y="52" width="50" height="24" rx="2" fill="#1a1d27" stroke="#2a2d3a" stroke-width=".8"/>
+    <!-- Row 2 -->
+    <rect x="0" y="80" width="50" height="24" rx="2" fill="#1a1d27" stroke="#2a2d3a" stroke-width=".8"/>
+    <rect x="54" y="80" width="50" height="24" rx="2" class="tile-anim tile-anim-d2" stroke="#2a2d3a" stroke-width=".8"/>
+    <rect x="108" y="80" width="50" height="24" rx="2" class="tile-anim tile-anim-d3" stroke="#2a2d3a" stroke-width=".8"/>
+    <rect x="162" y="80" width="50" height="24" rx="2" fill="#1a1d27" stroke="#2a2d3a" stroke-width=".8"/>
+    <!-- Row 3 -->
+    <rect x="0" y="108" width="50" height="24" rx="2" fill="#1a1d27" stroke="#2a2d3a" stroke-width=".8"/>
+    <rect x="54" y="108" width="50" height="24" rx="2" fill="#1a1d27" stroke="#2a2d3a" stroke-width=".8"/>
+    <rect x="108" y="108" width="50" height="24" rx="2" fill="#1a1d27" stroke="#2a2d3a" stroke-width=".8"/>
+    <rect x="162" y="108" width="50" height="24" rx="2" fill="#1a1d27" stroke="#2a2d3a" stroke-width=".8"/>
+  </g>
+  <!-- Highlighted tile label -->
+  <text x="79" y="68" text-anchor="middle" fill="#e0e0e6" font-family="JetBrains Mono, monospace" font-size="8" font-weight="700">2/1/1</text>
+</g>
+
+<!-- Arrow showing zoom progression -->
+<path d="M 190,160 L 225,160" fill="none" stroke="#6b7280" stroke-width="1" marker-end="url(#arr)"/>
+<path d="M 400,160 L 425,160" fill="none" stroke="#6b7280" stroke-width="1" marker-end="url(#arr)"/>
+<defs><marker id="arr" viewBox="0 0 10 7" refX="10" refY="3.5" markerWidth="7" markerHeight="5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#6b7280"/></marker></defs>
+
+<!-- ========== CACHE KEY EXPLANATION ========== -->
+<g transform="translate(680,90)">
+  <rect width="460" height="140" rx="10" fill="#1a1d27" stroke="#6366f1" stroke-width="1.5"/>
+  <text x="230" y="28" text-anchor="middle" fill="#6366f1" font-family="JetBrains Mono, monospace" font-size="13" font-weight="700">Why Tile Pyramids Cache Perfectly</text>
+
+  <text x="20" y="55" fill="#e0e0e6" font-family="IBM Plex Sans, sans-serif" font-size="11">Every user viewing the same area at the same zoom</text>
+  <text x="20" y="72" fill="#e0e0e6" font-family="IBM Plex Sans, sans-serif" font-size="11">requests the <tspan font-weight="700" fill="#10b981">exact same tile coordinate</tspan>.</text>
+
+  <text x="20" y="100" fill="#6b7280" font-family="JetBrains Mono, monospace" font-size="10">URL: /wmts/rest/layer/.../z/y/x?format=png</text>
+  <text x="20" y="118" fill="#6b7280" font-family="JetBrains Mono, monospace" font-size="10">Key: SHA-256(path) = <tspan fill="#ef4444">gs:a3f8c2d1...</tspan></text>
+  <text x="20" y="134" fill="#10b981" font-family="JetBrains Mono, monospace" font-size="10">1st user = MISS (render + cache) | All others = HIT (~3ms)</text>
+</g>
+
+<!-- ========== SCALE TABLE ========== -->
+<g transform="translate(60,260)">
+  <text x="0" y="0" fill="#e0e0e6" font-family="JetBrains Mono, monospace" font-size="14" font-weight="700">Tile Grid Scale</text>
+
+  <!-- Table header -->
+  <rect x="0" y="16" width="520" height="24" rx="4" fill="#1a1d27"/>
+  <text x="40" y="32" text-anchor="middle" fill="#6b7280" font-family="JetBrains Mono, monospace" font-size="10">Zoom</text>
+  <text x="130" y="32" text-anchor="middle" fill="#6b7280" font-family="JetBrains Mono, monospace" font-size="10">Tiles</text>
+  <text x="250" y="32" text-anchor="middle" fill="#6b7280" font-family="JetBrains Mono, monospace" font-size="10">Scale</text>
+  <text x="420" y="32" text-anchor="middle" fill="#6b7280" font-family="JetBrains Mono, monospace" font-size="10">Use Case</text>
+
+  <!-- Rows with animated bars -->
+  <g transform="translate(0,44)">
+    <rect x="0" y="0" width="520" height="22" rx="2" fill="#1a1d27" opacity=".5"/>
+    <text x="40" y="15" text-anchor="middle" fill="#e0e0e6" font-family="JetBrains Mono, monospace" font-size="10">0</text>
+    <text x="130" y="15" text-anchor="middle" fill="#e0e0e6" font-family="JetBrains Mono, monospace" font-size="10">1</text>
+    <rect x="200" y="4" width="4" height="14" rx="2" fill="#6366f1" opacity=".6"/>
+    <text x="250" y="15" text-anchor="middle" fill="#6b7280" font-family="IBM Plex Sans, sans-serif" font-size="10">Whole world</text>
+    <text x="420" y="15" text-anchor="middle" fill="#6b7280" font-family="IBM Plex Sans, sans-serif" font-size="10">Thumbnail</text>
+  </g>
+  <g transform="translate(0,68)">
+    <rect x="0" y="0" width="520" height="22" rx="2" fill="#1a1d27" opacity=".3"/>
+    <text x="40" y="15" text-anchor="middle" fill="#e0e0e6" font-family="JetBrains Mono, monospace" font-size="10">4</text>
+    <text x="130" y="15" text-anchor="middle" fill="#e0e0e6" font-family="JetBrains Mono, monospace" font-size="10">256</text>
+    <rect x="200" y="4" width="16" height="14" rx="2" fill="#6366f1" opacity=".6"/>
+    <text x="250" y="15" text-anchor="middle" fill="#6b7280" font-family="IBM Plex Sans, sans-serif" font-size="10">Continental</text>
+    <text x="420" y="15" text-anchor="middle" fill="#6b7280" font-family="IBM Plex Sans, sans-serif" font-size="10">Country view</text>
+  </g>
+  <g transform="translate(0,92)">
+    <rect x="0" y="0" width="520" height="22" rx="2" fill="#1a1d27" opacity=".5"/>
+    <text x="40" y="15" text-anchor="middle" fill="#e0e0e6" font-family="JetBrains Mono, monospace" font-size="10">8</text>
+    <text x="130" y="15" text-anchor="middle" fill="#e0e0e6" font-family="JetBrains Mono, monospace" font-size="10">65,536</text>
+    <rect x="200" y="4" width="40" height="14" rx="2" fill="#6366f1" opacity=".6"/>
+    <text x="250" y="15" text-anchor="middle" fill="#6b7280" font-family="IBM Plex Sans, sans-serif" font-size="10">Regional</text>
+    <text x="420" y="15" text-anchor="middle" fill="#6b7280" font-family="IBM Plex Sans, sans-serif" font-size="10">State/province</text>
+  </g>
+  <g transform="translate(0,116)">
+    <rect x="0" y="0" width="520" height="22" rx="2" fill="#1a1d27" opacity=".3"/>
+    <text x="40" y="15" text-anchor="middle" fill="#10b981" font-family="JetBrains Mono, monospace" font-size="10" font-weight="700">12</text>
+    <text x="130" y="15" text-anchor="middle" fill="#10b981" font-family="JetBrains Mono, monospace" font-size="10">16.7M</text>
+    <rect x="200" y="4" width="80" height="14" rx="2" fill="#10b981" opacity=".5"/>
+    <text x="250" y="15" text-anchor="middle" fill="#10b981" font-family="IBM Plex Sans, sans-serif" font-size="10">Metro</text>
+    <text x="420" y="15" text-anchor="middle" fill="#10b981" font-family="IBM Plex Sans, sans-serif" font-size="10">City overview</text>
+  </g>
+  <g transform="translate(0,140)">
+    <rect x="0" y="0" width="520" height="22" rx="2" fill="#1a1d27" opacity=".5"/>
+    <text x="40" y="15" text-anchor="middle" fill="#10b981" font-family="JetBrains Mono, monospace" font-size="10" font-weight="700">16</text>
+    <text x="130" y="15" text-anchor="middle" fill="#10b981" font-family="JetBrains Mono, monospace" font-size="10">4.3B</text>
+    <rect x="200" y="4" width="140" height="14" rx="2" fill="#10b981" opacity=".5"/>
+    <text x="250" y="15" text-anchor="middle" fill="#10b981" font-family="IBM Plex Sans, sans-serif" font-size="10">Neighborhood</text>
+    <text x="420" y="15" text-anchor="middle" fill="#10b981" font-family="IBM Plex Sans, sans-serif" font-size="10">Street level</text>
+  </g>
+  <g transform="translate(0,164)">
+    <rect x="0" y="0" width="520" height="22" rx="2" fill="#1a1d27" opacity=".3"/>
+    <text x="40" y="15" text-anchor="middle" fill="#e0e0e6" font-family="JetBrains Mono, monospace" font-size="10">18</text>
+    <text x="130" y="15" text-anchor="middle" fill="#e0e0e6" font-family="JetBrains Mono, monospace" font-size="10">68.7B</text>
+    <rect x="200" y="4" width="200" height="14" rx="2" fill="#6366f1" opacity=".4"/>
+    <text x="260" y="15" text-anchor="middle" fill="#6b7280" font-family="IBM Plex Sans, sans-serif" font-size="10">Block</text>
+    <text x="420" y="15" text-anchor="middle" fill="#6b7280" font-family="IBM Plex Sans, sans-serif" font-size="10">Building detail</text>
+  </g>
+</g>
+
+<!-- ========== WMS vs WMTS comparison ========== -->
+<g transform="translate(660,260)">
+  <text x="0" y="0" fill="#e0e0e6" font-family="JetBrains Mono, monospace" font-size="14" font-weight="700">WMS vs WMTS Caching</text>
+
+  <!-- WMS (bad for caching) -->
+  <rect x="0" y="20" width="460" height="80" rx="8" fill="#1a1d27" stroke="#f59e0b" stroke-width="1" opacity=".8"/>
+  <text x="20" y="44" fill="#f59e0b" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700">WMS GetMap (arbitrary bbox)</text>
+  <text x="20" y="62" fill="#6b7280" font-family="IBM Plex Sans, sans-serif" font-size="10">?bbox=-73.985,40.748,-73.971,40.756&amp;width=256...</text>
+  <text x="20" y="80" fill="#ef4444" font-family="IBM Plex Sans, sans-serif" font-size="10">Every pan = unique bbox = cache MISS = infinite key space</text>
+  <text x="430" y="44" text-anchor="end" fill="#ef4444" font-family="JetBrains Mono, monospace" font-size="20">&#10060;</text>
+
+  <!-- WMTS (perfect for caching) -->
+  <rect x="0" y="112" width="460" height="80" rx="8" fill="#1a1d27" stroke="#10b981" stroke-width="1.5"/>
+  <text x="20" y="136" fill="#10b981" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700">WMTS Tile (fixed z/y/x)</text>
+  <text x="20" y="154" fill="#6b7280" font-family="IBM Plex Sans, sans-serif" font-size="10">/wmts/rest/layer/.../16/24544/19299?format=png</text>
+  <text x="20" y="172" fill="#10b981" font-family="IBM Plex Sans, sans-serif" font-size="10">Same view = same tile coord = cache HIT = bounded key space</text>
+  <text x="430" y="136" text-anchor="end" fill="#10b981" font-family="JetBrains Mono, monospace" font-size="20">&#9989;</text>
+</g>
+
+<!-- Key insight -->
+<g transform="translate(60,510)">
+  <rect width="1080" height="70" rx="10" fill="#1a1d27" stroke="#10b981" stroke-width="1.5"/>
+  <text x="540" y="28" text-anchor="middle" fill="#10b981" font-family="JetBrains Mono, monospace" font-size="14" font-weight="700">Only requested tiles are cached -- popular areas stay warm automatically</text>
+  <text x="540" y="52" text-anchor="middle" fill="#6b7280" font-family="IBM Plex Sans, sans-serif" font-size="12">At zoom 16 with ~20 tiles per viewport: Redis 256MB holds ~400-800 unique viewports simultaneously</text>
+</g>
+</svg>
+</body>
+</html>

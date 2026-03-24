@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>System Architecture — GeoServer Caching Study</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{background:#0f1117;margin:0;display:flex;align-items:center;justify-content:center;min-height:100vh;font-family:'IBM Plex Sans',sans-serif}
+svg{max-width:1200px;width:100%}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.5}}
+@keyframes glow-pulse{0%,100%{filter:brightness(1)}50%{filter:brightness(1.3)}}
+</style>
+</head>
+<body>
+<svg viewBox="0 0 1200 560" xmlns="http://www.w3.org/2000/svg">
+<defs>
+  <filter id="glow-green" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="6" result="b"/><feFlood flood-color="#10b981" flood-opacity=".3"/><feComposite in2="b" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  <filter id="glow-red" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="6" result="b"/><feFlood flood-color="#ef4444" flood-opacity=".35"/><feComposite in2="b" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  <filter id="glow-blue" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="6" result="b"/><feFlood flood-color="#6366f1" flood-opacity=".3"/><feComposite in2="b" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  <filter id="glow-cyan" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="6" result="b"/><feFlood flood-color="#3b82f6" flood-opacity=".3"/><feComposite in2="b" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  <filter id="glow-amber" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="6" result="b"/><feFlood flood-color="#f59e0b" flood-opacity=".3"/><feComposite in2="b" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  <marker id="arr" viewBox="0 0 10 7" refX="10" refY="3.5" markerWidth="8" markerHeight="6" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#6b7280"/></marker>
+  <pattern id="grid" width="30" height="30" patternUnits="userSpaceOnUse"><path d="M 30 0 L 0 0 0 30" fill="none" stroke="#1a1d27" stroke-width=".5"/></pattern>
+</defs>
+
+<!-- Background -->
+<rect width="1200" height="560" fill="#0f1117"/>
+<rect width="1200" height="560" fill="url(#grid)" opacity=".5"/>
+
+<!-- Title -->
+<text x="600" y="36" text-anchor="middle" fill="#e0e0e6" font-family="JetBrains Mono, monospace" font-size="18" font-weight="700">System Architecture</text>
+<text x="600" y="56" text-anchor="middle" fill="#6b7280" font-family="IBM Plex Sans, sans-serif" font-size="12">GeoServer + PostGIS with Redis Tile Caching</text>
+
+<!-- ========== NODES ========== -->
+
+<!-- Browser -->
+<g transform="translate(60,120)">
+  <rect width="180" height="100" rx="12" fill="#1a1d27" stroke="#6366f1" stroke-width="2" filter="url(#glow-blue)"/>
+  <text x="90" y="30" text-anchor="middle" fill="#e0e0e6" font-family="JetBrains Mono, monospace" font-size="20">&#127760;</text>
+  <text x="90" y="54" text-anchor="middle" fill="#e0e0e6" font-family="JetBrains Mono, monospace" font-size="14" font-weight="700">Browser</text>
+  <text x="90" y="74" text-anchor="middle" fill="#6b7280" font-family="IBM Plex Sans, sans-serif" font-size="11">Leaflet.js + MapService</text>
+  <text x="90" y="90" text-anchor="middle" fill="#6366f1" font-family="JetBrains Mono, monospace" font-size="10">Same code, different config</text>
+</g>
+
+<!-- nginx -->
+<g transform="translate(360,120)">
+  <rect width="160" height="100" rx="12" fill="#1a1d27" stroke="#3b82f6" stroke-width="2" filter="url(#glow-cyan)"/>
+  <text x="80" y="30" text-anchor="middle" fill="#e0e0e6" font-family="JetBrains Mono, monospace" font-size="20">&#128737;</text>
+  <text x="80" y="54" text-anchor="middle" fill="#3b82f6" font-family="JetBrains Mono, monospace" font-size="14" font-weight="700">nginx</text>
+  <text x="80" y="74" text-anchor="middle" fill="#6b7280" font-family="IBM Plex Sans, sans-serif" font-size="11">Reverse Proxy</text>
+  <text x="80" y="90" text-anchor="middle" fill="#3b82f6" font-family="JetBrains Mono, monospace" font-size="10">:80</text>
+</g>
+
+<!-- Tile Cache -->
+<g transform="translate(640,100)">
+  <rect width="180" height="120" rx="12" fill="#1a1d27" stroke="#ef4444" stroke-width="2" filter="url(#glow-red)">
+    <animate attributeName="stroke-opacity" values="1;.5;1" dur="3s" repeatCount="indefinite"/>
+  </rect>
+  <text x="90" y="30" text-anchor="middle" fill="#e0e0e6" font-family="JetBrains Mono, monospace" font-size="20">&#9889;</text>
+  <text x="90" y="54" text-anchor="middle" fill="#ef4444" font-family="JetBrains Mono, monospace" font-size="14" font-weight="700">Tile Cache</text>
+  <text x="90" y="74" text-anchor="middle" fill="#6b7280" font-family="IBM Plex Sans, sans-serif" font-size="11">FastAPI Proxy</text>
+  <text x="90" y="90" text-anchor="middle" fill="#6b7280" font-family="IBM Plex Sans, sans-serif" font-size="10">HIT / MISS / BYPASS</text>
+  <text x="90" y="108" text-anchor="middle" fill="#ef4444" font-family="JetBrains Mono, monospace" font-size="10">:8001</text>
+</g>
+
+<!-- Redis -->
+<g transform="translate(960,100)">
+  <rect width="160" height="120" rx="12" fill="#1a1d27" stroke="#ef4444" stroke-width="2" filter="url(#glow-red)"/>
+  <text x="80" y="30" text-anchor="middle" fill="#e0e0e6" font-family="JetBrains Mono, monospace" font-size="20">&#128229;</text>
+  <text x="80" y="54" text-anchor="middle" fill="#ef4444" font-family="JetBrains Mono, monospace" font-size="14" font-weight="700">Redis</text>
+  <text x="80" y="74" text-anchor="middle" fill="#6b7280" font-family="IBM Plex Sans, sans-serif" font-size="11">LRU 256MB</text>
+  <text x="80" y="90" text-anchor="middle" fill="#6b7280" font-family="IBM Plex Sans, sans-serif" font-size="10">8,500-17,000 tiles</text>
+  <text x="80" y="108" text-anchor="middle" fill="#ef4444" font-family="JetBrains Mono, monospace" font-size="10">:6379</text>
+</g>
+
+<!-- GeoServer -->
+<g transform="translate(640,340)">
+  <rect width="180" height="120" rx="12" fill="#1a1d27" stroke="#10b981" stroke-width="2" filter="url(#glow-green)"/>
+  <text x="90" y="30" text-anchor="middle" fill="#e0e0e6" font-family="JetBrains Mono, monospace" font-size="20">&#127758;</text>
+  <text x="90" y="54" text-anchor="middle" fill="#10b981" font-family="JetBrains Mono, monospace" font-size="14" font-weight="700">GeoServer</text>
+  <text x="90" y="74" text-anchor="middle" fill="#6b7280" font-family="IBM Plex Sans, sans-serif" font-size="11">WMS / WMTS / WFS / TMS</text>
+  <text x="90" y="90" text-anchor="middle" fill="#6b7280" font-family="IBM Plex Sans, sans-serif" font-size="10">kartoza/geoserver:2.25.2</text>
+  <text x="90" y="108" text-anchor="middle" fill="#10b981" font-family="JetBrains Mono, monospace" font-size="10">:8080</text>
+</g>
+
+<!-- PostGIS -->
+<g transform="translate(960,340)">
+  <rect width="160" height="120" rx="12" fill="#1a1d27" stroke="#6366f1" stroke-width="2" filter="url(#glow-blue)"/>
+  <ellipse cx="80" cy="28" rx="24" ry="9" fill="none" stroke="#6366f1" stroke-width="1.5" opacity=".5"/>
+  <text x="80" y="54" text-anchor="middle" fill="#6366f1" font-family="JetBrains Mono, monospace" font-size="14" font-weight="700">PostGIS</text>
+  <text x="80" y="74" text-anchor="middle" fill="#6b7280" font-family="IBM Plex Sans, sans-serif" font-size="11">PostgreSQL 16 + 3.4</text>
+  <text x="80" y="90" text-anchor="middle" fill="#6b7280" font-family="IBM Plex Sans, sans-serif" font-size="10">Spatial Database</text>
+  <text x="80" y="108" text-anchor="middle" fill="#6366f1" font-family="JetBrains Mono, monospace" font-size="10">:5432</text>
+</g>
+
+<!-- ArcGIS (external) -->
+<g transform="translate(60,340)">
+  <rect width="180" height="100" rx="12" fill="#1a1d27" stroke="#f59e0b" stroke-width="2" stroke-dasharray="6,3" filter="url(#glow-amber)"/>
+  <text x="90" y="30" text-anchor="middle" fill="#e0e0e6" font-family="JetBrains Mono, monospace" font-size="20">&#9729;</text>
+  <text x="90" y="54" text-anchor="middle" fill="#f59e0b" font-family="JetBrains Mono, monospace" font-size="14" font-weight="700">ArcGIS Online</text>
+  <text x="90" y="74" text-anchor="middle" fill="#6b7280" font-family="IBM Plex Sans, sans-serif" font-size="11">Esri Cloud Services</text>
+  <text x="90" y="90" text-anchor="middle" fill="#f59e0b" font-family="JetBrains Mono, monospace" font-size="10">EXTERNAL / INTERNET</text>
+</g>
+
+<!-- ========== CONNECTIONS ========== -->
+
+<!-- Browser → nginx -->
+<path d="M 240,170 L 360,170" fill="none" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="300" y="162" text-anchor="middle" fill="#6b7280" font-family="JetBrains Mono, monospace" font-size="9">:80</text>
+<circle r="4" fill="#6366f1" opacity=".9"><animateMotion dur="2s" repeatCount="indefinite" path="M 240,170 L 360,170"/></circle>
+
+<!-- nginx → Tile Cache -->
+<path d="M 520,170 L 640,170" fill="none" stroke="#ef4444" stroke-width="1.8" marker-end="url(#arr)"/>
+<text x="580" y="162" text-anchor="middle" fill="#ef4444" font-family="JetBrains Mono, monospace" font-size="9">/geoserver/ + /arcgis/</text>
+<circle r="4" fill="#ef4444" opacity=".9"><animateMotion dur="1.5s" repeatCount="indefinite" path="M 520,170 L 640,170"/></circle>
+
+<!-- Tile Cache → Redis -->
+<path d="M 820,160 L 960,160" fill="none" stroke="#ef4444" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="890" y="152" text-anchor="middle" fill="#ef4444" font-family="JetBrains Mono, monospace" font-size="9">GET key</text>
+<circle r="3" fill="#ef4444" opacity=".8"><animateMotion dur="1.2s" repeatCount="indefinite" path="M 820,160 L 960,160"/></circle>
+
+<!-- Redis → Tile Cache (HIT response) -->
+<path d="M 960,185 L 820,185" fill="none" stroke="#10b981" stroke-width="1.5" stroke-dasharray="4,3"/>
+<text x="890" y="200" text-anchor="middle" fill="#10b981" font-family="JetBrains Mono, monospace" font-size="9">HIT ~3ms</text>
+<circle r="3" fill="#10b981" opacity=".8"><animateMotion dur="1s" repeatCount="indefinite" path="M 960,185 L 820,185"/></circle>
+
+<!-- Tile Cache → GeoServer (MISS) -->
+<path d="M 730,220 L 730,340" fill="none" stroke="#10b981" stroke-width="1.8" marker-end="url(#arr)"/>
+<text x="742" y="282" fill="#10b981" font-family="JetBrains Mono, monospace" font-size="9">MISS</text>
+<circle r="4" fill="#10b981" opacity=".9"><animateMotion dur="2.5s" repeatCount="indefinite" path="M 730,220 L 730,340"/></circle>
+
+<!-- Tile Cache → ArcGIS (MISS, external) -->
+<path d="M 640,200 Q 400,300 240,340" fill="none" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#arr)"/>
+<text x="420" y="282" fill="#f59e0b" font-family="JetBrains Mono, monospace" font-size="9">MISS → internet</text>
+<circle r="3.5" fill="#f59e0b" opacity=".8"><animateMotion dur="3s" repeatCount="indefinite" path="M 640,200 Q 400,300 240,340"/></circle>
+
+<!-- GeoServer → PostGIS -->
+<path d="M 820,400 L 960,400" fill="none" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="890" y="392" text-anchor="middle" fill="#6b7280" font-family="JetBrains Mono, monospace" font-size="9">SQL</text>
+<circle r="3" fill="#6366f1" opacity=".7"><animateMotion dur="2s" repeatCount="indefinite" path="M 820,400 L 960,400"/></circle>
+
+<!-- ========== LABELS ========== -->
+
+<!-- Zone labels -->
+<rect x="50" y="80" width="200" height="20" rx="4" fill="#6366f1" opacity=".1"/>
+<text x="150" y="94" text-anchor="middle" fill="#6366f1" font-family="JetBrains Mono, monospace" font-size="9" font-weight="600">CLIENT</text>
+
+<rect x="350" y="80" width="790" height="20" rx="4" fill="#10b981" opacity=".1"/>
+<text x="745" y="94" text-anchor="middle" fill="#10b981" font-family="JetBrains Mono, monospace" font-size="9" font-weight="600">DOCKER NETWORK</text>
+
+<rect x="50" y="310" width="200" height="20" rx="4" fill="#f59e0b" opacity=".1"/>
+<text x="150" y="324" text-anchor="middle" fill="#f59e0b" font-family="JetBrains Mono, monospace" font-size="9" font-weight="600">EXTERNAL</text>
+
+<!-- Key insight callout -->
+<g transform="translate(60,480)">
+  <rect width="480" height="56" rx="8" fill="#1a1d27" stroke="#ef4444" stroke-width="1.5"/>
+  <text x="240" y="22" text-anchor="middle" fill="#ef4444" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700">Both ArcGIS + GeoServer traffic cached in Redis</text>
+  <text x="240" y="42" text-anchor="middle" fill="#6b7280" font-family="IBM Plex Sans, sans-serif" font-size="11">Independent toggles per upstream -- zero code changes to switch modes</text>
+</g>
+
+<!-- Cost callout -->
+<g transform="translate(620,480)">
+  <rect width="500" height="56" rx="8" fill="#1a1d27" stroke="#10b981" stroke-width="1.5"/>
+  <text x="250" y="22" text-anchor="middle" fill="#ef4444" font-family="JetBrains Mono, monospace" font-size="12"><tspan text-decoration="line-through">ArcGIS Enterprise $2-5M/yr</tspan></text>
+  <text x="250" y="42" text-anchor="middle" fill="#10b981" font-family="JetBrains Mono, monospace" font-size="14" font-weight="700">GeoServer + Redis $100-350K/yr (80-95% savings)</text>
+</g>
+</svg>
+</body>
+</html>
